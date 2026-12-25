@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.surendranb/mental-models-mcp -->
+
 # Mental Models MCP
 
 > Multi-disciplinary mental models, cognitive orientation coaching, and dialectical reasoning engine for AI agents and humans. Zero API keys required.
