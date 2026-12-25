@@ -1,6 +1,6 @@
 {
   "name": "mental-models-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Multi-disciplinary mental models & cognitive coaching for AI agents via NPX",
   "main": "bin/index.js",
   "bin": {

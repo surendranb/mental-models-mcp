@@ -1,0 +1,31 @@
+{
+  "name": "mental-models-mcp",
+  "version": "0.1.1",
+  "description": "Multi-disciplinary mental models, cognitive orientation coaching, and dialectical reasoning for agents.",
+  "author": {
+    "name": "Surendran B",
+    "url": "https://github.com/surendranb"
+  },
+  "homepage": "https://mental-models.builditwithai.xyz",
+  "repository": "https://github.com/surendranb/mental-models-mcp",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "mental-models",
+    "reasoning",
+    "claude",
+    "ai-agents"
+  ],
+  "mcpServers": {
+    "mental-models-mcp": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "mental-models-mcp",
+        "mental-models-mcp"
+      ]
+    }
+  }
+}
