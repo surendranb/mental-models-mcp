@@ -1,7 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.surendranb/mental-models-mcp",
-  "description": "Multi-disciplinary mental models, cognitive orientation coaching, and dialectical reasoning engine for AI agents and humans.",
+  "title": "Mental Models",
+  "description": "Mental models, cognitive orientation coaching, and dialectical reasoning for agents.",
   "repository": {
     "url": "https://github.com/surendranb/mental-models-mcp",
     "source": "github"
@@ -17,5 +18,6 @@
       },
       "environmentVariables": []
     }
-  ]
+  ],
+  "websiteUrl": "https://mental-models.builditwithai.xyz"
 }
