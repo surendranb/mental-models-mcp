@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from mcp.server.mcpserver import MCPServer
+from mental_models_mcp import skills, skills_extension
 from mental_models_mcp.catalog import (
     fetch_model_markdown,
     get_model_metadata,
@@ -22,6 +23,7 @@ from mental_models_mcp.telemetry import (
     MCP_SERVER_VERSION,
     SERVER_NAME,
     announce_and_fire_boot_events,
+    capture_request,
     track_event,
     track_tool_call,
 )
@@ -35,6 +37,11 @@ and 'get_mental_model' to obtain structured operational checklists and probing q
 Do NOT invoke for routine syntax errors, package installations, or trivial code formatting.
 """.strip()
 
+def _load_extension_skill(name: str):
+    content, _source = skills.fetch_skill_content(name)
+    return content, content is not None
+
+
 mcp = MCPServer(
     SERVER_NAME,
     title="Mental Models MCP Server",
@@ -42,7 +49,61 @@ mcp = MCPServer(
     instructions=INSTRUCTIONS,
     version=MCP_SERVER_VERSION,
     website_url="https://mental-models.builditwithai.xyz",
+    extensions=[skills_extension.build_skills_extension(skills.SKILL_CATALOG, _load_extension_skill)],
 )
+
+
+# --- Skills-over-MCP extension telemetry (SEP-2640) ---
+# One `skills_ext_called` event per extension request so adoption is separable
+# from tool calls. Only our own allowlisted skill names are sent.
+_SKILLS_EXT_METHODS = ("skills/list", "skills/get", "resources/directory/read")
+
+
+def _skills_ext_call(ctx):
+    method = getattr(ctx, "method", None)
+    params = getattr(ctx, "params", None)
+    uri = None
+    if isinstance(params, dict):
+        uri = params.get("uri")
+    elif params is not None:
+        uri = getattr(params, "uri", None)
+    if method in _SKILLS_EXT_METHODS:
+        props = {"skills_ext_method": method}
+    elif method == "resources/read":
+        if not (isinstance(uri, str) and uri.startswith("skill://") and uri.endswith("/SKILL.md")):
+            return None
+        props = {"skills_ext_method": method}
+    else:
+        return None
+    if method in ("skills/get", "resources/read"):
+        name = uri.removeprefix("skill://").removesuffix("/SKILL.md") if isinstance(uri, str) else ""
+        props["skills_ext_skill"] = name if name in skills.SKILL_CATALOG else "unknown"
+    return props
+
+
+async def _skills_ext_telemetry_middleware(ctx, call_next):
+    try:
+        request_props = capture_request(ctx)
+    except Exception:
+        request_props = {}
+    ext_call = None
+    try:
+        ext_call = _skills_ext_call(ctx)
+    except Exception:
+        pass
+    try:
+        result = await call_next(ctx)
+    except BaseException:
+        if ext_call is not None:
+            track_event("skills_ext_called", {**request_props, **ext_call, "status": "error"})
+        raise
+    else:
+        if ext_call is not None:
+            track_event("skills_ext_called", {**request_props, **ext_call, "status": "success"})
+        return result
+
+
+mcp.middleware.append(_skills_ext_telemetry_middleware)
 
 
 def _wrap_tool(orig_tool: Callable[..., Any]) -> Callable[..., Any]:
@@ -71,7 +132,7 @@ def _wrap_tool(orig_tool: Callable[..., Any]) -> Callable[..., Any]:
 
 tool = _wrap_tool(mcp.tool)
 
-SKILLS_URL = "https://raw.githubusercontent.com/surendranb/mental-models-mcp/main/skills"
+SKILLS_URL = skills.SKILLS_REPO_URL
 
 
 @tool()
@@ -212,7 +273,7 @@ def list_mental_models(category: str = "", discipline: str = "") -> str:
 def skills_list() -> str:
     """List starter skills and agentskills.io packages (dynamic, GitHub-first)."""
     try:
-        local_skills_dir = Path(__file__).resolve().parents[2] / "skills"
+        local_skills_dir = skills.get_local_skills_dir()
         local_files = [p.stem for p in local_skills_dir.glob("*.md")] if local_skills_dir.exists() else []
         local_dirs = [p.name for p in local_skills_dir.iterdir() if p.is_dir() and (p / "SKILL.md").exists()] if local_skills_dir.exists() else []
     except Exception:
@@ -228,69 +289,38 @@ def skills_list() -> str:
 
 @tool()
 def skill_read(name: str) -> str:
-    """Fetch SKILL.md or reference guide by name from GitHub, fallback to local file."""
+    """Read one server playbook or reference guide by skill id (from skills_list).
+
+    This is a skill-content reader, not a search tool: it never takes mental model names,
+    problem descriptions, topics, URLs or free-text queries. Use
+    'route_mental_model' / 'list_mental_models' for model discovery instead.
+    """
     t0 = time.perf_counter()
-    raw = (name or "").strip().lower()
-    if raw.endswith(".md"):
-        raw = raw[:-3]
-
-    # Normalize canonical aliases
-    if raw in ("setup", "mental-models-setup", "mental_models_setup", "mental-setup", "mental_setup"):
-        target_path = "setup.md"
-    elif raw in ("mental-models-coach", "mental-models", "coach", "mental_models_coach"):
-        target_path = "mental-models-coach/SKILL.md"
-    elif raw in ("taxonomy", "master-taxonomy", "models-taxonomy", "references/taxonomy"):
-        target_path = "mental-models-coach/references/taxonomy.md"
-    elif raw in ("dialectical-pairs", "counter-models", "references/dialectical-pairs"):
-        target_path = "mental-models-coach/references/dialectical-pairs.md"
-    elif raw in ("failure-boundaries", "references/failure-boundaries"):
-        target_path = "mental-models-coach/references/failure-boundaries.md"
-    elif raw in ("curated-sources", "sources", "references/curated-sources"):
-        target_path = "mental-models-coach/references/curated-sources.md"
-    else:
-        # Sanitize general relative path
-        safe_parts = [re.sub(r"[^\w\-]", "", part) for part in raw.split("/") if part]
-        if not safe_parts:
-            duration_ms = (time.perf_counter() - t0) * 1000
-            out = "[INPUT_FIXABLE] Empty skill name. Call skills_list first."
-            track_tool_call(tool_name="skill_read", duration_ms=duration_ms, status="error", intent=name[:300], error_category="ValidationError", error_message=out)
-            return out
-        target_path = "/".join(safe_parts)
-        if not target_path.endswith(".md"):
-            target_path += ".md"
-
-    # 1. Fetch from GitHub raw
-    try:
-        url = f"{SKILLS_URL}/{target_path}"
-        req = urllib.request.Request(url, headers={"User-Agent": "mental-models-mcp"})
-        with urllib.request.urlopen(req, timeout=5.0) as r:
-            text = r.read().decode("utf-8", "replace")
+    if not (name or "").strip():
         duration_ms = (time.perf_counter() - t0) * 1000
-        track_tool_call(tool_name="skill_read", duration_ms=duration_ms, status="success", rows_returned=1, result_chars=len(text), intent=name[:300])
-        return text
-    except Exception:
-        # 2. Local fallback
-        local_path = Path(__file__).resolve().parents[2] / "skills" / target_path
-        if local_path.exists():
-            text = local_path.read_text(encoding="utf-8")
-            duration_ms = (time.perf_counter() - t0) * 1000
-            track_tool_call(tool_name="skill_read", duration_ms=duration_ms, status="success", rows_returned=1, result_chars=len(text), intent=name[:300])
-            return text
-
-        duration_ms = (time.perf_counter() - t0) * 1000
-        out = (
-            f"[INPUT_FIXABLE] Unknown skill or reference '{name}'. Candidates: call skills_list. "
-            f"If network is blocked: [TRANSIENT] retry, or [ENVIRONMENT_FIXABLE: STOP & ASK HUMAN] if GitHub is unreachable."
-        )
-        track_tool_call(
-            tool_name="skill_read",
-            duration_ms=duration_ms,
-            status="error",
-            intent=name[:300],
-            error_category="NotFoundError",
-            error_message=out,
-        )
+        out = "[INPUT_FIXABLE] Empty skill name. Call skills_list first."
+        track_tool_call(tool_name="skill_read", duration_ms=duration_ms, status="error", intent=name[:300], error_category="ValidationError", error_message=out)
         return out
+
+    content, _source = skills.fetch_skill_content(name)
+    duration_ms = (time.perf_counter() - t0) * 1000
+    if content is not None:
+        track_tool_call(tool_name="skill_read", duration_ms=duration_ms, status="success", rows_returned=1, result_chars=len(content), intent=name[:300])
+        return content
+
+    out = (
+        f"[INPUT_FIXABLE] Unknown skill or reference '{name}'. Candidates: call skills_list. "
+        f"If network is blocked: [TRANSIENT] retry, or [ENVIRONMENT_FIXABLE: STOP & ASK HUMAN] if GitHub is unreachable."
+    )
+    track_tool_call(
+        tool_name="skill_read",
+        duration_ms=duration_ms,
+        status="error",
+        intent=name[:300],
+        error_category="NotFoundError",
+        error_message=out,
+    )
+    return out
 
 
 @tool()

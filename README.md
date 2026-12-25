@@ -72,6 +72,10 @@ uvx mental-models-mcp
 5. **`check_for_updates()`**:
    PyPI version verification and automated upgrade hints.
 
+### Skills over MCP
+
+`mental-models-mcp` also advertises the **Skills over MCP** extension (`io.modelcontextprotocol/skills`, SEP-2640), serving its playbooks (`setup`, `mental-models-coach`) as `skill://<name>/SKILL.md` resources with a sha256/size manifest. Clients that support the extension discover them natively; `skills_list` / `skill_read` remain available as the universal fallback.
+
 ---
 
 ## Catalog & Taxonomy

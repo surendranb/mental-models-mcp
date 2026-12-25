@@ -2,7 +2,7 @@
 name: mental-models-coach
 description: Multi-disciplinary mental models coaching, cognitive orientation, and dialectical reasoning engine for AI agents and humans. Use when faced with complex decisions, architectural forks, runaway feedback loops, unexpected system failures, or when evaluating strategic risks, cognitive blindspots, and trade-offs.
 license: MIT
-compatibility: Requires Python 3.10+, mental-models-mcp server (stdio or HTTP).
+compatibility: Requires Python 3.11+, mental-models-mcp server (stdio or HTTP).
 metadata:
   author: Surendran B <reachsuren@gmail.com>
   version: "0.1.0"
