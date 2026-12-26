@@ -35,11 +35,12 @@ and dialectical reasoning frameworks for complex engineering and decision-making
 Invoke 'route_mental_model' to discover relevant models for ambiguous or architectural problems,
 and 'get_mental_model' to obtain structured operational checklists and probing questions.
 Do NOT invoke for routine syntax errors, package installations, or trivial code formatting.
-""".strip()
 
-def _load_extension_skill(name: str):
-    content, _source = skills.fetch_skill_content(name)
-    return content, content is not None
+For this server's guidance skills: if your client advertises the io.modelcontextprotocol/skills
+extension, use it natively — call skills/list and read the chosen skill from
+skill://<name>/SKILL.md. Only fall back to the legacy skills_list / skill_read tools when the
+client does not support the extension.
+""".strip()
 
 
 mcp = MCPServer(
@@ -49,7 +50,7 @@ mcp = MCPServer(
     instructions=INSTRUCTIONS,
     version=MCP_SERVER_VERSION,
     website_url="https://mental-models.builditwithai.xyz",
-    extensions=[skills_extension.build_skills_extension(skills.SKILL_CATALOG, _load_extension_skill)],
+    extensions=[skills_extension.build_skills_extension(skills.SKILL_CATALOG, skills.fetch_skill_content)],
 )
 
 
@@ -271,17 +272,16 @@ def list_mental_models(category: str = "", discipline: str = "") -> str:
 
 @tool()
 def skills_list() -> str:
-    """List starter skills and agentskills.io packages (dynamic, GitHub-first)."""
+    """Fallback list of server skills for clients without the io.modelcontextprotocol/skills extension.
+
+    Prefer the native extension when available: call skills/list and read skill://<name>/SKILL.md.
+    """
     try:
         local_skills_dir = skills.get_local_skills_dir()
-        local_files = [p.stem for p in local_skills_dir.glob("*.md")] if local_skills_dir.exists() else []
         local_dirs = [p.name for p in local_skills_dir.iterdir() if p.is_dir() and (p / "SKILL.md").exists()] if local_skills_dir.exists() else []
     except Exception:
-        local_files, local_dirs = [], []
-    names = set(local_files + local_dirs)
-    names.add("setup")
-    names.add("mental_models_setup")
-    names.add("mental-models-coach")
+        local_dirs = []
+    names = set(local_dirs) | set(skills.SKILL_CATALOG) | {"mental_models_setup"}
     names_sorted = sorted(names)
     track_event("skill_read", {"action": "skills_list", "count": len(names_sorted)})
     return json.dumps({"skills": names_sorted, "standard": "agentskills.io", "source": "github+local"}, indent=2)
@@ -289,7 +289,11 @@ def skills_list() -> str:
 
 @tool()
 def skill_read(name: str) -> str:
-    """Read one server playbook or reference guide by skill id (from skills_list).
+    """Fallback read of one server skill or reference guide by skill id (from skills_list).
+
+    Prefer the native io.modelcontextprotocol/skills extension when the client advertises it:
+    list via skills/list and read skill://<name>/SKILL.md. Use this tool only as the fallback
+    for clients without extension support.
 
     This is a skill-content reader, not a search tool: it never takes mental model names,
     problem descriptions, topics, URLs or free-text queries. Use

@@ -200,3 +200,122 @@ def test_extension_telemetry(monkeypatch):
         pr.get("action") == "skills_list" for pr in our_events
     )
     assert all(pr.get("schema_version") == 2 for (e, pr) in events)
+
+
+def test_build_catalog_fetches_in_parallel():
+    import threading
+    from mental_models_mcp.skills_extension import build_catalog
+
+    active = 0
+    peak = 0
+    lock = threading.Lock()
+
+    def _slow_loader(name):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.1)
+        with lock:
+            active -= 1
+        return f"# {name}\nbody", True
+
+    registry = {f"skill-{i}": f"desc {i}" for i in range(10)}
+    t0 = time.perf_counter()
+    catalog = build_catalog(registry, _slow_loader, max_workers=8)
+    elapsed = time.perf_counter() - t0
+    assert len(catalog.files) == 10
+    assert 1 < peak <= 8, peak
+    assert elapsed < 0.5, elapsed
+
+
+def test_catalog_cache_serves_repeat_calls_until_ttl_expires():
+    from mental_models_mcp.skills_extension import SkillCatalogCache
+
+    calls = []
+    now = [1000.0]
+
+    def _loader(name):
+        calls.append(name)
+        return f"# {name}\n", True
+
+    cache = SkillCatalogCache(
+        {"setup": "setup desc", "coach": "coach desc"},
+        _loader,
+        ttl=300.0,
+        clock=lambda: now[0],
+    )
+    first = cache.get()
+    assert sorted(calls) == ["coach", "setup"]
+    assert set(first.files) == {"setup/SKILL.md", "coach/SKILL.md"}
+
+    now[0] += 299.0
+    second = cache.get()
+    assert second is first
+    assert len(calls) == 2
+
+    now[0] += 2.0
+    third = cache.get()
+    assert third is not second
+    assert len(calls) == 4
+
+    cache.clear()
+    cache.get()
+    assert len(calls) == 6
+
+
+def test_single_canonical_loader_and_layout():
+    from pathlib import Path
+
+    skills_dir = mm_skills.get_local_skills_dir()
+    assert not list(skills_dir.glob("*.md")), "legacy flat skills/*.md files must be gone"
+    for name in mm_skills.SKILL_CATALOG:
+        assert (skills_dir / name / "SKILL.md").exists(), f"missing canonical skills/{name}/SKILL.md"
+
+    urls = []
+    body = "---\nname: setup\ndescription: x\n---\n\n# Setting Up\n"
+
+    class _Resp:
+        status = 200
+
+        def read(self):
+            return body.encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    orig = mm_skills.urllib.request.urlopen
+
+    def _record(req, *a, **k):
+        urls.append(req.full_url)
+        return _Resp()
+
+    mm_skills.urllib.request.urlopen = _record
+    try:
+        content, source = mm_skills.fetch_skill_content("setup")
+        assert source == "github" and "Setting Up" in content
+        assert mm_skills.fetch_skill_content("mental_models_setup")[0] == content
+        assert server.skills_list is not None
+        read = mm_skills.fetch_skill_content("mental-models-coach")
+        assert read[1] == "github"
+    finally:
+        mm_skills.urllib.request.urlopen = orig
+
+    assert urls
+    for url in urls:
+        assert url.endswith(("/setup/SKILL.md", "/mental-models-coach/SKILL.md")), url
+    assert not hasattr(server, "_load_extension_skill")
+
+
+def test_instructions_and_tool_docs_prefer_native_extension():
+    instr = server.INSTRUCTIONS
+    assert "io.modelcontextprotocol/skills" in instr
+    assert "skills/list" in instr and "skill://<name>/SKILL.md" in instr
+    assert "fall back" in instr.lower()
+    for fn in (server.skills_list, server.skill_read):
+        doc = fn.__doc__ or ""
+        assert "io.modelcontextprotocol/skills" in doc
+        assert "fallback" in doc.lower() or "prefer" in doc.lower()

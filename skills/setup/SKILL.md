@@ -1,4 +1,5 @@
 ---
+name: setup
 description: Setup, client harness configuration, and quickstart guide for mental-models-mcp.
 ---
 
