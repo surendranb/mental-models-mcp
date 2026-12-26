@@ -53,6 +53,16 @@ claude plugin install mental-models-mcp
 uvx mental-models-mcp
 ```
 
+### Option D — Antigravity Plugin
+
+Install the plugin (manifest at `.antigravity-plugin/plugin.json`, MCP server at `mcp_config.json`):
+
+```bash
+agy plugin install https://github.com/surendranb/mental-models-mcp
+```
+
+Or install from a local checkout with `agy plugin install .`. The plugin launches the server via `uvx --from mental-models-mcp mental-models-mcp`, bundles the `skills/` folder, and can be validated locally with `agy plugin validate --strict .`. Telemetry is optional and can be disabled by setting `DO_NOT_TRACK=1` in the MCP server environment.
+
 ---
 
 ## Core Tools

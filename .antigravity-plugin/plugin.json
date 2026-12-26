@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "mental-models-mcp",
+  "displayName": "Mental Models",
+  "version": "0.2.0",
+  "description": "Apply 150 cross-disciplinary mental models, cognitive bias checks, and dialectical reasoning to stress-test your decisions and plans.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Stress-test my current plan with the most relevant mental models",
+    "Challenge the assumptions behind my architectural decision",
+    "List mental models for diagnosing a runaway incident"
+  ],
+  "author": {
+    "name": "Surendran B",
+    "url": "https://github.com/surendranb"
+  },
+  "homepage": "https://mental-models.builditwithai.xyz",
+  "repository": "https://github.com/surendranb/mental-models-mcp",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "mental-models",
+    "reasoning",
+    "decision-making",
+    "systems-thinking",
+    "first-principles"
+  ]
+}
