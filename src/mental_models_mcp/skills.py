@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: MIT
-"""Dynamic skills layer for mental-models-mcp: GitHub-first with local fallback."""
+"""Dynamic skills layer for mental-models-mcp: GitHub-first with local fallback.
+
+Canonical layout: every skill is a directory ``skills/<name>/SKILL.md`` (with any
+reference guides alongside it under ``skills/<name>/references/``). A single
+loader, :func:`fetch_skill_content`, serves the Skills-over-MCP extension, the
+``skill://`` resources, and the legacy ``skills_list`` / ``skill_read`` tools.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +15,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 SKILLS_REPO_URL = "https://raw.githubusercontent.com/surendranb/mental-models-mcp/main/skills"
+FETCH_TIMEOUT_SECONDS = 5.0
 
 # Registry served by the Skills-over-MCP extension (SEP-2640): canonical skill
 # name -> description used for the SKILL.md frontmatter. Names must be lowercase
@@ -20,11 +27,11 @@ SKILL_CATALOG: dict[str, str] = {
 }
 
 _ALIASES: dict[str, str] = {
-    "setup": "setup.md",
-    "mental-models-setup": "setup.md",
-    "mental_models_setup": "setup.md",
-    "mental-setup": "setup.md",
-    "mental_setup": "setup.md",
+    "setup": "setup/SKILL.md",
+    "mental-models-setup": "setup/SKILL.md",
+    "mental_models_setup": "setup/SKILL.md",
+    "mental-setup": "setup/SKILL.md",
+    "mental_setup": "setup/SKILL.md",
     "mental-models-coach": "mental-models-coach/SKILL.md",
     "mental-models": "mental-models-coach/SKILL.md",
     "coach": "mental-models-coach/SKILL.md",
@@ -67,10 +74,9 @@ def _target_path(name: str) -> Optional[str]:
     safe_parts = [p for p in (re.sub(r"[^\w\-]", "", part) for part in raw.split("/")) if p]
     if not safe_parts:
         return None
-    target = "/".join(safe_parts)
-    if not target.endswith(".md"):
-        target += ".md"
-    return target
+    if len(safe_parts) == 1:
+        return f"{safe_parts[0]}/SKILL.md"
+    return "/".join(safe_parts) + ".md"
 
 
 def fetch_skill_content(name: str) -> Tuple[Optional[str], Optional[str]]:
@@ -82,7 +88,7 @@ def fetch_skill_content(name: str) -> Tuple[Optional[str], Optional[str]]:
     try:
         url = f"{SKILLS_REPO_URL}/{target}"
         req = urllib.request.Request(url, headers={"User-Agent": "mental-models-mcp"})
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
+        with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_SECONDS) as resp:
             if getattr(resp, "status", 200) == 200:
                 return resp.read().decode("utf-8", "replace"), "github"
     except Exception:
