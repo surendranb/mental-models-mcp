@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "models": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "mental-models-mcp",
+        "mental-models-mcp"
+      ]
+    }
+  }
+}
