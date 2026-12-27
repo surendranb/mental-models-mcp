@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "mental-models-mcp",
   "displayName": "Mental Models",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Apply 150 cross-disciplinary mental models, cognitive bias checks, and dialectical reasoning to stress-test your decisions and plans.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
