@@ -19,7 +19,7 @@ try:
     import importlib.metadata
     MCP_SERVER_VERSION = importlib.metadata.version("mental-models-mcp")
 except Exception:
-    MCP_SERVER_VERSION = "0.2.0"
+    MCP_SERVER_VERSION = "0.2.1"
 
 GATEWAY_URLS = [
     "https://mental-models.builditwithai.xyz/e",
